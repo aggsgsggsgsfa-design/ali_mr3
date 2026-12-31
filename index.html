@@ -23,6 +23,9 @@ button,input{font:inherit;width:min(300px,80vw);padding:13px;border-radius:30px;
 <button id="share">شارك شاشة هذا الكمبيوتر</button>
 </div>
 <div id="msg"></div>
+<div id="tik" style="position:fixed;inset:0;display:none;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;background:#000;z-index:5">
+<div style="display:flex;gap:8px"><input id="turl" placeholder="الصق رابط فيديو تيك توك" style="flex:1;width:auto"><button id="tgo" style="width:80px">شغّل</button><button id="tx" style="width:80px">رجوع</button></div>
+<div id="tv" style="flex:1;display:flex;gap:4px"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
@@ -50,6 +53,16 @@ const flame=()=>[(Math.random()-.5)*.4,Math.random()*.9,-3+(Math.random()-.5)*.4
 const fire=points(350,0xff6a1a,.28,flame);
 {const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(1,'#fff0');g.fillStyle=r;g.fillRect(0,0,64,64);fire.material.map=new T.CanvasTexture(c)}
 const drops=points(600,0x8899bb,.025,()=>[Math.random()*16-8,Math.random()*6,Math.random()*16-8]);
+
+/* أجواء */
+const stars=points(500,0xffffff,.09,()=>{const a=Math.random()*6.28,b=Math.random()*1.3+.1,r=25;return[r*Math.cos(a)*Math.cos(b),r*Math.sin(b),r*Math.sin(a)*Math.cos(b)]});
+const sea=mesh(new T.PlaneGeometry(60,25),basic(0x1f6f9a),env,0,.02,-18);sea.rotation.x=-Math.PI/2;
+/* [الاسم، السما، الأرض، أشجار، نار، نازل، لون النازل، سرعته، نجوم، بحر] */
+const worlds=[['غابة',0x0b0a10,0x120c09,1,1,1,0x8899bb,-4],['شاطئ',0x6fb6e0,0xd9bd84,0,0,0,0,0,0,1],['ثلج',0x56687d,0xdfe8f0,1,0,1,0xffffff,-.7],['ليل ونجوم',0x02030a,0x0a0d14,0,1,0,0,0,1],['صحراء',0xd98a4e,0xb9844a,0,0,0,0,0]];
+let world=0,fall=-4;const sky=new T.Color();
+function setWorld(i){world=i;const[,k,gr,tr,fi,dr,dc,v,st,se]=worlds[i];sky.set(k);if(!camOn)scene.background=sky;
+ env.children[0].material.color.set(gr);env.children.forEach((o,n)=>{if(n>0&&n<=90)o.visible=!!tr;if(n>90&&n<=94)o.visible=!!fi});
+ fire.visible=!!fi;drops.userData.on=!!dr;if(dr){drops.material.color.set(dc);drops.material.size=i==2?.05:.025;fall=v}stars.visible=!!st;sea.visible=!!se}
 
 /* شاشات زجاجية منحنية */
 const panels=[];
@@ -80,7 +93,7 @@ function icon(g,k,x,y,col='#fff'){g.save();g.translate(x,y);g.strokeStyle=g.fill
 const open=u=>async()=>{if(session)await session.end();if(!window.open(u,'_blank'))location.href=u};
 const go=p=>()=>{page=p;score=0;draw()};
 const web=(n,k,c,u)=>[n,k,c,open('https://'+u)];
-const apps=[web('ChatGPT','chat','#14866d','chatgpt.com'),web('واتساب','phone','#25b85a','web.whatsapp.com'),web('تيك توك','note','#17171c','tiktok.com'),web('إنستغرام','cam','#d8326e','instagram.com'),web('يوتيوب','play','#e0282e','youtube.com'),
+const apps=[web('ChatGPT','chat','#14866d','chatgpt.com'),web('واتساب','phone','#25b85a','web.whatsapp.com'),['تيك توك','note','#17171c',openTik],web('إنستغرام','cam','#d8326e','instagram.com'),web('يوتيوب','play','#e0282e','youtube.com'),
 ['المعرض','photo','#f2495c',pickPhoto],web('المتصفح','globe','#2f6fe0','google.com'),web('Claude','spark','#c96a45','claude.ai'),web('Gemini','spark','#4169d8','gemini.google.com'),
 ['الساحة','user','#ff8417',go('avatar')],['مكعبات','cube','#1f9d55',go('stick')],web('CrazyGames','game','#6a46c9','crazygames.com'),web('CapCut','cut','#24242c','capcut.com'),web('Canva','brush','#1ba5bd','canva.com'),
 ['الكمبيوتر','screen','#4a4f5a',go('pc')],web('Roblox','cube','#2f6fbd','roblox.com'),['لعبة اليد','spark','#b8741a',go('orbs')],['الكاميرا','cam','#d23c3c',openCam]];
@@ -92,6 +105,12 @@ async function openCam(){try{if(camOn)await toggleCam();await getCam();
  page='video';draw()}catch(e){say('ما اشتغلت الكاميرا: تأكد من HTTPS والإذن')}}
 let sheet=0, batt='';
 navigator.getBattery?.().then(b=>{const f=()=>{batt=Math.round(b.level*100)+'%';draw()};b.onlevelchange=f;f()});
+async function openTik(){if(session)await session.end();$('#tik').style.display='flex'}
+$('#tx').onclick=()=>{$('#tv').innerHTML='';$('#tik').style.display='none'};
+$('#tgo').onclick=()=>{const id=$('#turl').value.match(/(?:video\/|^)(\d{15,})/)?.[1];
+ if(!id){$('#tv').textContent='الرابط لازم يكون بيه /video/ وبعدها رقم';return}
+ $('#tv').innerHTML='';for(let i=0;i<(mode=='stereo'?2:1);i++){const f=document.createElement('iframe');
+  f.src='https://www.tiktok.com/player/v1/'+id+'?autoplay=1&loop=1';f.allow='autoplay; fullscreen; encrypted-media';f.style.cssText='flex:1;border:0;min-width:0';$('#tv').append(f)}};
 function pickPhoto(){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>window.open(URL.createObjectURL(i.files[0]));i.click()}
 
 function draw(){
@@ -102,23 +121,29 @@ function draw(){
  const btn=(x,y,w,h,t,fn,bg='rgba(50,46,54,.8)')=>{box(g,x,y,w,h,h/2,bg);text(g,t,x+w/2,y+h/2);add(main,x,y,w,h,fn)};
  box(d,4,8,1080,112,56,'rgba(52,48,56,.82)');d.strokeStyle='#fff4';d.lineWidth=3;d.stroke();
  text(d,batt||'—',90,92,24);d.strokeStyle='#fff';d.lineWidth=4;d.strokeRect(66,36,48,26);
- [['glasses',toggleCam,camOn],['curve',nextCurve],['gear',go('settings'),page=='settings'],['game',go('stick'),page=='stick'],['mount',()=>{camOn&&toggleCam()}],['grid',go('home'),page=='home']]
+ [['glasses',toggleCam,camOn],['curve',nextCurve],['gear',go('settings'),page=='settings'],['game',go('stick'),page=='stick'],['mount',()=>{if(camOn)toggleCam();go('worlds')()},page=='worlds'],['grid',go('home'),page=='home']]
  .forEach(([k,fn,on],i)=>{const x=250+i*150;if(on){d.fillStyle='#ffffff30';d.beginPath();d.arc(x,64,46,0,7);d.fill()}icon(d,k,x,64);add(dock,x-60,8,120,112,fn)});
  if(page=='home'){const list=apps.slice(sheet*9,sheet*9+9);
   list.forEach((a,i)=>{const top=i<5,x=top?160+i*240:280+(i-5)*240,y=top?100:310;
    g.fillStyle=a[2];g.beginPath();g.arc(x,y,70,0,7);g.fill();g.strokeStyle='#fff5';g.lineWidth=3;g.stroke();icon(g,a[1],x,y);text(g,a[0],x,y+102);add(main,x-90,y-75,180,200,a[3])});
   btn(1175,270,80,80,sheet?'‹':'›',()=>{sheet=1-sheet;draw()})}
  else if(page!='video'){box(g,190,20,900,420,40,'rgba(42,34,44,.75)');
-  const T2={settings:'الإعدادات',avatar:'الساحة',pc:'ربط الكمبيوتر',orbs:'المس الكرات  |  '+score,stick:'جوستك أو أسهم  |  '+score}[page];
+  const T2={worlds:'الأجواء',settings:'الإعدادات',avatar:'الساحة',pc:'ربط الكمبيوتر',orbs:'المس الكرات  |  '+score,stick:'جوستك أو أسهم  |  '+score}[page];
   if(page=='orbs'||page=='stick')g.clearRect(190,90,900,350);text(g,T2,640,62,40);
-  if(page=='settings'){btn(390,110,500,80,'المطر: '+(rain?'شغال':'طافي'),()=>{rain=!rain;draw()});btn(390,210,500,80,'الكاميرا: '+(camOn?'شغالة':'طافية'),toggleCam);btn(390,310,500,80,'تتبع اليد: '+(handsOn?'شغال':'طافي'),startHands)}
+  if(page=='settings'){const B=(x,y,t,f)=>btn(x,y,390,80,t,f);B(230,110,'المطر: '+(rain?'شغال':'طافي'),()=>{rain=!rain;draw()});B(660,110,'الكاميرا: '+(camOn?'شغالة':'طافية'),toggleCam);
+   B(230,210,'تتبع اليد: '+(handsOn?'شغال':'طافي'),startHands);B(660,210,'دقة الكاميرا: '+res+'p',nextRes);B(445,310,'حرّك الشاشة (4 ثواني)',()=>{moving=4;page='home';draw()})}
+  if(page=='worlds')worlds.forEach((w,i)=>btn(230+(i%3)*285,120+(i/3|0)*120,260,90,w[0],()=>{setWorld(i);draw()},i==world?'#c96a2acc':undefined));
+  if(page=='orbs')btn(490,350,300,70,left>0?'باقي '+Math.ceil(left)+' ثانية':'تحدي 30 ثانية',()=>{score=0;left=30;draw()});
   if(page=='avatar')['#ff8a3d','#3dbd8a','#4f7dff','#d94f8c','#e8e2d8'].forEach((c,i)=>btn(230+i*170,340,145,70,'لبس',()=>{color=c;shirt.color.set(c)},c));
   if(page=='pc'){text(g,'افتح نفس الرابط على الكمبيوتر واكتب الرمز',640,170,32);text(g,code,640,300,110)}}
+ text(g,'اليد: '+hs,640,462,24);
  btn(230,500,230,84,'خروج',()=>location.reload());btn(500,500,84,84,'−',()=>zoom(-.1));btn(610,500,84,84,'+',()=>zoom(.1));btn(740,500,300,84,'رتّب أمامي',recenter);
  main.userData.tex.needsUpdate=dock.userData.tex.needsUpdate=true;
  if(screenM)screenM.visible=page=='video';
  avatar.visible=page=='avatar';orb.visible=page=='orbs';player.visible=coin.visible=page=='stick';
 }
+let res=720,moving=0,left=0;
+async function nextRes(){res=res==480?720:res==720?1080:480;try{await video?.srcObject.getVideoTracks()[0].applyConstraints({width:{ideal:res*16/9|0},height:{ideal:res}})}catch(e){say('الكاميرا ما تدعم هاي الدقة')}draw()}
 function zoom(v){size=Math.max(.7,Math.min(1.5,size+v));main.scale.setScalar(size);dock.scale.setScalar(size)}
 function nextCurve(){curve=curve<3?5:curve<8?99:2.6;panels.forEach(m=>bend(m,m.userData.w,m.userData.h))}
 
@@ -157,7 +182,7 @@ function load(src){return new Promise((ok,no)=>{const s=document.createElement('
 let video=null,vtex=null,camOn=false,handsOn=false;
 async function getCam(){if(video)return video;const v=document.createElement('video');v.playsInline=v.muted=true;
  v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});await v.play();return video=v}
-async function toggleCam(){try{if(!camOn){await getCam();vtex=vtex||new T.VideoTexture(video);scene.background=vtex;camOn=true}else{scene.background=null;camOn=false}
+async function toggleCam(){try{if(!camOn){await getCam();vtex=vtex||new T.VideoTexture(video);scene.background=vtex;camOn=true}else{scene.background=sky;camOn=false}
  env.visible=!camOn;draw()}catch(e){say('اسمح للكاميرا وافتح الرابط بـ HTTPS')}}
 const aspect=()=>cam.aspect*(mode=='stereo'?.5:1);
 function cover(){if(!video?.videoWidth)return{x:1,y:1};const r=aspect()/(video.videoWidth/video.videoHeight);return{x:Math.min(1,r),y:Math.min(1,1/r)}}
@@ -165,19 +190,20 @@ const joints=[...Array(21)].map(()=>mesh(new T.SphereGeometry(.008,10,10),basic(
 const links=[0,1,1,2,2,3,3,4,0,5,5,6,6,7,7,8,5,9,9,10,10,11,11,12,9,13,13,14,14,15,15,16,13,17,0,17,17,18,18,19,19,20];
 const bones=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(links.length*3),3)),new T.LineBasicMaterial({color:0xffffff,depthTest:false,transparent:true}));
 bones.frustumCulled=false;cam.add(bones);bones.renderOrder=8;joints.forEach(j=>{j.renderOrder=9;j.visible=false});bones.visible=false;
-async function startHands(){if(handsOn)return;try{await getCam();
+let hs='طافي';const status=t=>{if(t!==hs){hs=t;say('اليد: '+t);draw()}};
+async function startHands(){if(handsOn)return;handsOn=true;try{status('يفتح الكاميرا…');await getCam();status('ديحمّل ملفات التتبع…');
  const base='https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/';await load(base+'hands.js');
  const H=new Hands({locateFile:f=>base+f});H.setOptions({maxNumHands:1,modelComplexity:0,minDetectionConfidence:.6,minTrackingConfidence:.5});
- H.onResults(r=>{const l=r.multiHandLandmarks?.[0];bones.visible=!!l;joints.forEach(j=>j.visible=!!l);if(!l){hand=null;return}
+ H.onResults(r=>{const l=r.multiHandLandmarks?.[0];status(l?'أشوف إيدك':'جاهز، ما أشوف إيد');bones.visible=!!l;joints.forEach(j=>j.visible=!!l);if(!l){hand=null;return}
   const c=cover(),t=Math.tan(37.5*D),n=l.map(p=>({x:(p.x*2-1)/c.x,y:(1-p.y*2)/c.y}));
   n.forEach((p,i)=>joints[i].position.set(p.x*t*aspect(),p.y*t,-1));
   const a=bones.geometry.attributes.position;links.forEach((k,i)=>a.setXYZ(i,...joints[k].position.toArray()));a.needsUpdate=true;
   hand=hand?{x:hand.x*.5+n[8].x*.5,y:hand.y*.5+n[8].y*.5}:n[8];
   const d=Math.hypot(l[8].x-l[4].x,l[8].y-l[4].y)/Math.hypot(l[0].x-l[9].x,l[0].y-l[9].y),p=pinched?d<.5:d<.3;
   if(p&&!pinched){aim(hand);pick()?.fn()}pinched=p});
- handsOn=true;draw();
- (async function f(){if(video.readyState>1)await H.send({image:video});requestAnimationFrame(f)})();say('ارفع إيدك قدام الكاميرا، واقرص للضغط')
-}catch(e){handsOn=false;say('ما اشتغلت الكاميرا: تأكد من HTTPS والإذن')}}
+ await H.initialize();status('جاهز، ارفع إيدك');
+ (async function f(){try{if(video.readyState>1)await H.send({image:video})}catch(e){status('خطأ: '+e.message)}setTimeout(f,30)})()
+}catch(e){handsOn=false;status('فشل: '+(e?.message||'ما تحمّلت الملفات، جرّب نت أقوى'))}}
 const aim=p=>fromNDC(p.x*(mode=='stereo'?.5:1),p.y);
 
 /* ربط الشاشة (WebRTC) */
@@ -202,9 +228,12 @@ R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);
  if(!R.xr.isPresenting){
   if(mode=='stereo'&&ori){cam.quaternion.setFromEuler(new T.Euler(ori.beta*D,ori.alpha*D+yaw,-ori.gamma*D,'YXZ')).multiply(q1).multiply(q0.setFromAxisAngle(Z,-(screen.orientation?.angle||0)*D))}
   else cam.rotation.set(pitch,yaw,0,'YXZ')}
- for(const [p,v,f] of [[fire,.8,flame],[drops,-4,null]]){const a=p.geometry.attributes.position;
+ for(const [p,v,f] of [[fire,.8,flame],[drops,fall,null]]){const a=p.geometry.attributes.position;
   for(let i=0;i<a.count;i++){let y=a.getY(i)+v*dt*(.5+i%7/7);if(f&&y>.2+i%9/10){a.setXYZ(i,...f());y=.1}if(!f&&y<0)y=6;a.setY(i,y)}a.needsUpdate=true}
- drops.visible=rain; orb.rotation.y+=dt*2; coin.rotation.y+=dt*3; avatar.children[0].rotation.y+=dt;
+ drops.visible=rain&&drops.userData.on!==false;
+ if(left>0){const n=Math.ceil(left);left-=dt;if(Math.ceil(left)!==n){if(left<=0){left=0;say('خلص الوقت، نقاطك '+score)}draw()}}
+ if(moving>0){moving-=dt;hand?aim(hand):fromNDC(0,0);const d=ray.ray.direction,a=Math.atan2(-d.x,-d.z);
+  main.position.copy(ray.ray.origin).addScaledVector(d,2.2);main.rotation.y=dock.rotation.y=a;dock.position.copy(main.position);dock.position.y+=.8} orb.rotation.y+=dt*2; coin.rotation.y+=dt*3; avatar.children[0].rotation.y+=dt;
  if(page=='stick'){const pad=[...(navigator.getGamepads?.()||[])].find(Boolean),ax=i=>pad&&Math.abs(pad.axes[i])>.15?pad.axes[i]:0;
   player.position.x+=(ax(0)+(keys.ArrowRight||0)-(keys.ArrowLeft||0))*dt;player.position.y+=(-ax(1)+(keys.ArrowUp||0)-(keys.ArrowDown||0))*dt;
   if(player.position.distanceTo(coin.position)<.12){score++;scatter(coin);draw()}}
@@ -216,7 +245,7 @@ R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05);
  if(mode=='stereo'){const w=innerWidth,h=innerHeight;scene.updateMatrixWorld();stereo.aspect=.5;stereo.update(cam);
   R.setScissorTest(true);[stereo.cameraL,stereo.cameraR].forEach((c,i)=>{R.setViewport(i*w/2,0,w/2,h);R.setScissor(i*w/2,0,w/2,h);R.render(scene,c)})}
  else R.render(scene,cam)});
-draw();
+setWorld(0);draw();
 </script>
 </body>
 </html>
